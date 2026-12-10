@@ -50,6 +50,12 @@ service TaggedAnnotationService {
   // SearchPhenotypes returns a ranked list of strain phenotype matches for a
   // search text, deduplicated by entry_id. The default list length is 50.
   rpc SearchPhenotypes(PhenotypeSearchParameters) returns (PhenotypeSearchResultCollection) {}
+  // CreatePhenotype adds a phenotype to a strain. The service selects the
+  // rank and creates one annotation group. If an active phenotype has the
+  // same entry_id, phenotype, and pubmed_id, the service returns ALREADY_EXISTS.
+  // To get a term ID from a label, use GetAnnotationTag. Make sure that
+  // is_obsolete is false.
+  rpc CreatePhenotype(NewPhenotype) returns (TaggedAnnotationGroup) {}
   // Upload obojson formatted file through client side streaming
   rpc OboJSONFileUpload(stream dictybase.api.upload.FileUploadRequest) returns (dictybase.api.upload.FileUploadResponse) {}
 }
@@ -600,4 +606,44 @@ message PhenotypeSearchResultCollection {
   // next_cursor is always 0, limit is the effective limit of the
   // request, and total is the number of rows in data.
   Meta meta = 2;
+}
+
+// NewPhenotype is the request for CreatePhenotype.
+message NewPhenotype {
+  message Data {
+    // The resource name for the phenotype.
+    string type = 1;
+    // The attributes for the new phenotype.
+    NewPhenotypeAttributes attributes = 2 [(buf.validate.field).required = true];
+  }
+  // The resource with the attributes for the new phenotype.
+  Data data = 1 [(buf.validate.field).required = true];
+}
+
+// NewPhenotypeAttributes defines the members of the new annotation group.
+message NewPhenotypeAttributes {
+  // The ID of the strain, for example DBS0235507.
+  string entry_id = 1 [(buf.validate.field).string.pattern = "^DBS[0-9]+$"];
+  // The term ID from Dicty Phenotypes, for example DDPHENO_0000029.
+  string phenotype = 2 [(buf.validate.field).string.pattern = "^DDPHENO_[0-9]{7}$"];
+  // The numeric PubMed ID of the reference. Do not use an internal reference ID.
+  string pubmed_id = 3 [(buf.validate.field).string.pattern = "^[0-9]+$"];
+  // The optional term ID from Dicty Environment, for example DDENVIR_0000016.
+  string environment = 4 [(buf.validate.field) = {
+    ignore: IGNORE_IF_UNPOPULATED
+    string: {pattern: "^DDENVIR_[0-9]{7}$"}
+  }];
+  // The optional term ID from Dictyostelium Assay, for example DDASSAY_0000047.
+  string assay = 5 [(buf.validate.field) = {
+    ignore: IGNORE_IF_UNPOPULATED
+    string: {pattern: "^DDASSAY_[0-9]{7}$"}
+  }];
+  // The service stores this plain text as the public note annotation.
+  string note = 6;
+  // The email address of the user who creates the phenotype.
+  string created_by = 7 [(buf.validate.field).cel = {
+    id: "valid_email"
+    message: "email must be a valid email"
+    expression: "this.isEmail()"
+  }];
 }
